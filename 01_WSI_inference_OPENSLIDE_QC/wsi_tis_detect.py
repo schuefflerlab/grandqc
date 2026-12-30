@@ -17,7 +17,6 @@ DEVICE = 'cuda'
 '''
 
 # MODEL TISSUE DETECTION:
-MODEL_TD_DIR = './models/td/'
 MODEL_TD_NAME = 'Tissue_Detection_MPP10.pth'
 MPP_MODEL_TD = 10
 M_P_S_MODEL_TD = 512
@@ -33,12 +32,16 @@ colors = [[50, 50, 250],    # BLUE: TISSUE
           [128, 128, 128]]  # GRAY: BACKGROUND
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--slide_folder', dest='slide_folder', help='path to WSIs', type=str)
+parser.add_argument('--slide_file', dest='slide_file', default='', help='path to WSI', type=str)
+parser.add_argument('--slide_folder', dest='slide_folder', default='', help='path to WSIs', type=str)
 parser.add_argument('--output_dir', dest='output_dir', help='path to output folder', type=str)
+parser.add_argument('--model_dir', dest='model_dir', default='./models/td/', help='path to tissue detect model folder', type=str)
 args = parser.parse_args()
 
+SLIDE_FILE = args.slide_file
 SLIDE_DIR = args.slide_folder
 OUTPUT_DIR = args.output_dir
+MODEL_TD_DIR = args.model_dir
 
 # Create output dirs
 tis_det_dir_mask = os.path.join(OUTPUT_DIR, 'tis_det_mask/')
@@ -48,14 +51,18 @@ tis_det_dir_mask_col = os.path.join(OUTPUT_DIR, 'tis_det_mask_col/')
 
 try:
     os.makedirs(tis_det_dir_mask)
-    os.makedirs(tis_det_dir_over)
-    os.makedirs(tis_det_dir_thumb)
-    os.makedirs(tis_det_dir_mask_col)
+    #os.makedirs(tis_det_dir_over)
+    #os.makedirs(tis_det_dir_thumb)
+    #os.makedirs(tis_det_dir_mask_col)
 except:
     print('The folders are already there ..')
 
 # Get slide names
-slide_names = sorted([f for f in os.listdir(SLIDE_DIR) if os.path.isfile(os.path.join(SLIDE_DIR, f))])
+if SLIDE_FILE != '':
+    SLIDE_DIR = os.path.dirname(SLIDE_FILE)
+    slide_names = [os.path.basename(SLIDE_FILE)]
+else :
+    slide_names = sorted([f for f in os.listdir(SLIDE_DIR) if os.path.isfile(os.path.join(SLIDE_DIR, f))])
 
 preprocessing_fn = smp.encoders.get_preprocessing_fn(ENCODER_MODEL_TD, ENCODER_MODEL_TD_WEIGHTS)
 
@@ -72,8 +79,7 @@ model.eval()
 
 # Start analysis loop
 for slide_name in slide_names:
-    print("")
-    print("Working with: ", slide_name)
+    print("GrandQC Tissue Detection:", slide_name, "...\n")
     try:
         path_slide = os.path.join(SLIDE_DIR, slide_name)
         slide = OpenSlide(path_slide)
@@ -83,7 +89,7 @@ for slide_name in slide_names:
         reduction_factor = MPP_MODEL_TD / mpp
 
         image_or = slide.get_thumbnail((w_l0 // reduction_factor, h_l0 // reduction_factor))
-        image_or.save(tis_det_dir_thumb + slide_name + ".jpg", quality = 80)
+        #image_or.save(tis_det_dir_thumb + slide_name + ".jpg", quality = 80)
 
         '''
         As tissue detector was trained on jpeg compressed images - we have to reproduce this step.
@@ -104,7 +110,7 @@ for slide_name in slide_names:
         overhang_wi = width - wi_n * M_P_S_MODEL_TD
         overhang_he = height - he_n * M_P_S_MODEL_TD
 
-        print('Overhang (< 1 patch) for width and height: ', overhang_wi, ',', overhang_he)
+        #print('Overhang (< 1 patch) for width and height: ', overhang_wi, ',', overhang_he)
 
         p_s = M_P_S_MODEL_TD
 
@@ -124,7 +130,7 @@ for slide_name in slide_names:
                 predictions = model.predict(x_tensor)
                 predictions = (predictions.squeeze().cpu().numpy())
 
-                mask = np.argmax(predictions, axis=0).astype('int8')
+                mask = np.argmax(predictions, axis=0).astype('uint8')
 
                 class_mask = make_class_map(mask, colors)
 
@@ -151,15 +157,15 @@ for slide_name in slide_names:
                 end_image = np.concatenate((end_image, temp_image), axis=0)
                 end_image_class_map = np.concatenate((end_image_class_map, temp_image_class_map), axis=0)
 
-        Image.fromarray(end_image).save(os.path.join(tis_det_dir_mask, slide_name + '_MASK.png'))
-        Image.fromarray(end_image_class_map).save(os.path.join(tis_det_dir_mask_col, slide_name + '_MASK_COL.png'))
-        overlay = cv2.addWeighted(np.array(image), OVER_IMAGE, end_image_class_map, OVER_MASK, 0)
-        overlay = Image.fromarray(overlay)
-        overlay.save(os.path.join(tis_det_dir_over, slide_name + '_OVERLAY.jpg'))
+        Image.fromarray(end_image).save(os.path.join(tis_det_dir_mask, slide_name + '_AIResult_GrandQC_TDMASK.png'))
+        Image.fromarray(end_image_class_map).convert('1', dither=Image.Dither.NONE).save(os.path.join(tis_det_dir_mask, slide_name + '_AIResult_GrandQC_TISSUEMASK.png')) # keep in sync with main.py:235        
+        #Image.fromarray(end_image).save(os.path.join(tis_det_dir_mask, slide_name + '_MASK.png'))
+        #Image.fromarray(end_image_class_map).save(os.path.join(tis_det_dir_mask_col, slide_name + '_MASK_COL.png'))
+        #overlay = cv2.addWeighted(np.array(image), OVER_IMAGE, end_image_class_map, OVER_MASK, 0)
+        #overlay = Image.fromarray(overlay)
+        #overlay.save(os.path.join(tis_det_dir_over, slide_name + '_OVERLAY.jpg'))
     except:
-        print("Exception with", slide_name)
+        print("GrandQC Tissue Detection: Exception with", slide_name)
 
-
-
-
+    print("GrandQC Tissue Detection:", slide_name, "... done.\n")
 
