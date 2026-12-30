@@ -36,7 +36,7 @@ def make_1class_map_thr(mask, class_colors):
 
 
 def slide_process_single(model, tis_det_map_mpp, slide, patch_n_w_l0, patch_n_h_l0, p_s, m_p_s, colors,
-                         ENCODER_MODEL_1,ENCODER_WEIGHTS, DEVICE, BACK_CLASS, MPP_MODEL_1, mpp, w_l0, h_l0):
+                         ENCODER_MODEL_1,ENCODER_WEIGHTS, DEVICE, BACK_CLASS, MPP_MODEL_1, mpp, w_l0, h_l0, slide_name, OVERLAY_FACTOR):
     '''
     Tissue detection map is generated under MPP = 4, therefore model patch size of (512,512) corresponds to tis_det_map patch
     size of (128,128).
@@ -120,10 +120,15 @@ def slide_process_single(model, tis_det_map_mpp, slide, patch_n_w_l0, patch_n_h_
 
     end_image_1class = make_1class_map_thr(end_image, colors)
     end_image_1class = Image.fromarray(end_image_1class)
-    end_image_1class = end_image_1class.resize((patch_n_w_l0*50, patch_n_h_l0*50), Image.Resampling.LANCZOS)
+    #end_image_1class = end_image_1class.resize((patch_n_w_l0*10, patch_n_h_l0*10), Image.Resampling.LANCZOS)
+    end_image_1class = end_image_1class.resize((w_l0 // OVERLAY_FACTOR, h_l0 // OVERLAY_FACTOR), Image.Resampling.NEAREST)
 
+    # convert to 8bpp, prepare palette image
+    p_img = Image.new('P', (16, 16))
+    p_img.putpalette(sum((sum([[0,0,0], sum(colors, [])], []), [0] * 248*3), []))
+    end_image_1class_conv = end_image_1class.quantize(palette=p_img, dither=0)
 
-    return end_image_1class, end_image
+    return end_image_1class, end_image, end_image_1class_conv
 
 
 def mask_to_geojson(mask_path, output_path, scale_factor=1.0):
