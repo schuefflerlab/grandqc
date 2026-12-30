@@ -38,14 +38,21 @@ parser.add_argument('--start', dest='start', default=0,  help='start num of WSIs
 parser.add_argument('--end', dest='end', default=-1, help='end num of WSIs', type=int)
 parser.add_argument('--ol_factor', dest='ol_factor', default=10,
                     help='reduction factor of the overlay compared to dimensions of original WSI', type=int)
-parser.add_argument('--model', dest='model', default='GrandQC_MPP15.pth',
-                    help='The model name (for 5x: "GrandQC_MPP2.pth", for 7x: "GrandQC_MPP15.pth" (default), for 10x: "GrandQC_MPP1.pth")', type=str)
+parser.add_argument('--model', dest='model', default=None,
+                    help='The model name (default: chosen by mpp_model; for 5x: "GrandQC_MPP2.pth", for 7x: "GrandQC_MPP15.pth", for 10x: "GrandQC_MPP1.pth")', type=str)
 parser.add_argument('--mpp_model', dest='mpp_model', default=1.5,
                     help='MPP for the model (for 5x: 2, for 7x: 1.5 (default), for 10x: 1)', type=float)
 parser.add_argument('--tissue_dir', dest='tissue_dir', help='path to output folder of tissue detector (default: same as output_dir)', type=str)
 parser.add_argument('--model_dir', dest='model_dir', default="./models/qc/", help='path to models "quality control"', type=str)
 
 args = parser.parse_args()
+
+# Choose the model that matches mpp_model, unless a model is given explicitly
+MODEL_NAMES = {1.0: 'GrandQC_MPP1.pth', 1.5: 'GrandQC_MPP15.pth', 2.0: 'GrandQC_MPP2.pth'}
+if args.model is None:
+    if args.mpp_model not in MODEL_NAMES:
+        parser.error('--mpp_model must be 1.0, 1.5 or 2.0 if --model is not given')
+    args.model = MODEL_NAMES[args.mpp_model]
 
 start = args.start
 end = args.end
